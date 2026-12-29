@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2027 Atlas</title><meta name="theme-color" content="#243B32">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#F5F0E6;--card:#FBF8F2;--ink:#333630;--head:#243B32;--sage:#819783;--hot:#B9785D;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#18231f;--card:#202e29;--ink:#e8e4d9;--head:#cfe0d2;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:24px 16px calc(96px + env(safe-area-inset-bottom))}
+h1,h2{font-family:"Iowan Old Style",Palatino,Georgia,serif;color:var(--head);margin:0}h1{font-size:2rem}h2{font-size:1.25rem;margin:32px 0 8px}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--sage);border-radius:8px;padding:8px;min-height:40px}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--hot);outline-offset:2px}textarea{width:100%;min-height:88px}
+progress{width:100%;height:6px;accent-color:var(--hot)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #81978355}
+.row .t{flex:1 1 180px;overflow-wrap:anywhere}.done .t{text-decoration:line-through;opacity:.6}
+form{display:flex;gap:8px;flex-wrap:wrap}form input[name=title]{flex:1 1 180px}.muted{opacity:.7;font-size:.9rem}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--sage);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:16px 0;color:inherit;text-decoration:none}nav a[aria-current]{color:var(--hot);font-weight:700}
+@media(min-width:1024px){nav{top:0;right:auto;width:160px;flex-direction:column;justify-content:flex-start}nav a{flex:none}main{padding-bottom:32px}}
+</style></head><body><nav></nav><main></main>
+<script>
+const KEY='atlas.v1',$=s=>document.querySelector(s);
+let db={version:1,tasks:[],daily:{}},canSave=true;
+const valid=d=>d&&Array.isArray(d.tasks)&&d.daily&&typeof d.daily==='object';
+try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);if(!valid(d))throw 0;db=d}}catch(e){canSave=false}
+const save=()=>{if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Could not save. Copy a backup from Library.')}};
+const ist=(d=new Date())=>d.toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+const add=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10);
+const nice=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let day=ist();
+const log=()=>db.daily[day]||{};
+const taskRow=t=>`<div class="row ${t.done?'done':''}" data-id="${esc(t.id)}">
+<input type="checkbox" data-a="done" aria-label="Complete" ${t.done?'checked':''}><span class="t">${esc(t.title)}</span>
+<input type="date" data-a="due" aria-label="Date" value="${esc(t.due)}"><input type="time" data-a="time" aria-label="Time" value="${esc(t.time)}">
+<button data-a="pri" aria-pressed="${t.pri===day}" title="Priority for ${nice(day)}">${t.pri===day?'★':'☆'}</button>
+<button data-a="cancel" title="Cancel task">✕</button></div>`;
+const list=(a,empty)=>a.length?a.map(taskRow).join(''):`<p class="muted">${empty}</p>`;
+const adder=due=>`<form data-due="${due}"><input name="title" required placeholder="Add a task" aria-label="New task"><button>Add</button></form>`;
+const scale=(k,label)=>`<label>${label} <select data-log="${k}"><option value="">Not set</option>${[1,2,3,4,5].map(n=>`<option ${log()[k]==n?'selected':''}>${n}</option>`).join('')}</select></label>`;
+const views={
+today(){const live=db.tasks.filter(t=>!t.cancelled),pri=live.filter(t=>t.pri===day),
+ sched=live.filter(t=>t.due===day&&t.pri!==day).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')),
+ late=live.filter(t=>!t.done&&t.due&&t.due<day&&t.pri!==day),
+ n=Math.round((Date.parse(day)-Date.parse('2027-01-01'))/864e5)+1,l=log();
+ return `<h1>${nice(day)}</h1><div class="row"><button data-a="prev">Previous</button><button data-a="now">Today</button><button data-a="next">Next</button></div>
+ <p class="muted">${n<1?`2027 begins in ${1-n} day(s)`:n>365?'2027 is complete':`Day ${n} of 365`}</p><progress max="365" value="${Math.max(0,Math.min(n,365))}"></progress>
+ <h2>Three priorities</h2>${list(pri,'Tap ☆ on any task to make it a priority.')}
+ <h2>Schedule</h2>${list(sched,'Nothing else planned.')}${adder(day)}
+ ${late.length?`<h2>Overdue</h2>${list(late,'')}`:''}
+ <h2>Check-in</h2><div class="row">${scale('energy','Energy')}${scale('mood','Mood')}<label>Day mode <select data-log="mode">${['balanced','deep work','recovery'].map(m=>`<option ${l.mode===m?'selected':''}>${m}</option>`).join('')}</select></label></div>
+ <textarea data-log="note" placeholder="One win, or anything on your mind" aria-label="Daily note">${esc(l.note)}</textarea>
+ <p><button data-a="close">${l.closed?'Reopen day':'Close day'}</button> <span class="muted">${l.closed?'Day closed. Unfinished tasks keep their date.':''}</span></p>`},
+plan(){const mon=add(day,-((new Date(day).getUTCDay()+6)%7)),live=db.tasks.filter(t=>!t.cancelled);
+ return `<h1>Plan</h1><h2>Inbox</h2>${list(live.filter(t=>!t.due&&!t.done),'Inbox is clear.')}${adder('')}
+ ${[0,1,2,3,4,5,6].map(i=>{const d=add(mon,i);return `<h2>${nice(d)}</h2>${list(live.filter(t=>t.due===d),'Open')}`}).join('')}`},
+library(){const days=Object.keys(db.daily).sort().reverse();
+ return `<h1>Library</h1><h2>Past days</h2><input id="q" placeholder="Search notes" aria-label="Search notes">
+ ${days.map(d=>`<div class="row hist"><span class="t"><b>${nice(d)} ${d.slice(0,4)}</b><br>${esc(db.daily[d].note||'No note')}</span></div>`).join('')||'<p class="muted">Your daily notes will collect here.</p>'}
+ <h2>Backup</h2><p class="muted">Data stays on this device. Copy a backup weekly and keep it somewhere safe.</p>
+ <textarea id="io" aria-label="Backup data"></textarea><p><button data-a="export">Show backup</button> <button data-a="import">Restore from box</button></p>`},
+atlas:()=>'<h1>Atlas</h1><p>Your six territories arrive in Phase 4, once there is real history to draw from.</p>',
+insights:()=>'<h1>Insights</h1><p>Trends arrive in Phase 3. Keep logging days until then.</p>'};
+const page=()=>views[location.hash.slice(1)]?location.hash.slice(1):'today';
+function render(){const p=page();
+ $('nav').innerHTML=Object.keys(views).map(k=>`<a href="#${k}" ${k===p?'aria-current="page"':''}>${k[0].toUpperCase()+k.slice(1)}</a>`).join('');
+ $('main').innerHTML=(canSave?'':'<p role="alert"><b>Saved data could not be read, so nothing will be overwritten.</b></p>')+views[p]()}
+addEventListener('hashchange',render);
+addEventListener('submit',e=>{e.preventDefault();const title=e.target.title.value.trim();if(!title)return;
+ db.tasks.push({id:uid(),title,due:e.target.dataset.due,created:new Date().toISOString()});save();render()});
+addEventListener('click',e=>{const a=e.target.dataset.a;if(!a||e.target.matches('input'))return;
+ const t=db.tasks.find(x=>x.id===e.target.closest('[data-id]')?.dataset.id);
+ if(a==='export'){$('#io').value=JSON.stringify(db);$('#io').select();return}
+ if(a==='import'){try{const d=JSON.parse($('#io').value);if(!valid(d))throw 0;if(!confirm('Replace all current data?'))return;db=d;canSave=true}catch(x){alert('That is not an Atlas backup.');return}}
+ if(a==='prev')day=add(day,-1);if(a==='next')day=add(day,1);if(a==='now')day=ist();
+ if(a==='close')db.daily[day]={...log(),closed:!log().closed};
+ if(a==='cancel'){if(!confirm('Cancel this task?'))return;t.cancelled=true}
+ if(a==='pri'){if(t.pri===day)delete t.pri;else{if(db.tasks.filter(x=>x.pri===day&&!x.cancelled).length>=3)return alert('Three priorities already. Unstar one first.');t.pri=day}}
+ save();render()});
+addEventListener('change',e=>{const el=e.target,k=el.dataset.log;
+ if(k){db.daily[day]={...log(),[k]:el.value};save();return}
+ const t=db.tasks.find(x=>x.id===el.closest('[data-id]')?.dataset.id);if(!t)return;
+ if(el.dataset.a==='done')t.done=el.checked?new Date().toISOString():null;else t[el.dataset.a]=el.value;save();render()});
+addEventListener('input',e=>{if(e.target.id==='q')document.querySelectorAll('.hist').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
+render();
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script></body></html>
